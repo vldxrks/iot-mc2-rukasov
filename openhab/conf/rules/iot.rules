@@ -1,0 +1,140 @@
+import java.util.ArrayList
+import java.util.List
+import java.util.Map
+
+val Map<String, List<Double>> windows = newHashMap   // останні 30 коректних значень
+val Map<String, List<Double>> baselines = newHashMap // перші 30 значень (норма)
+val Map<String, Long> lastSeen = newHashMap
+val Map<String, Double> lastValue = newHashMap // попереднє значення
+
+rule "Init"
+when
+    System started
+then
+    Warehouse_Location.postUpdate("50.4501,30.5234")
+    Truck_InZone.postUpdate(OFF)
+end
+
+rule "Filter, aggregate and detect anomalies"
+when
+    Member of gRaw received update
+then
+    val id = triggeringItem.name.split("_").get(0)
+    val Number x = triggeringItem.state as Number
+    val double v = x.doubleValue
+    val status = gPersist.members.findFirst[ name == id + "_Temp" ]
+    val statusItem = if (id == "C1") C1_Status else C2_Status
+    lastSeen.put(id, now.toInstant.toEpochMilli)
+
+    // 1. Фільтр фізичного діапазону
+    if (v < -40 || v > 30) {
+        logWarn("cold", "{}: rejected value {}", id, v)
+        statusItem.postUpdate("Некоректне значення")
+        return;
+    }
+    status.postUpdate(v)
+
+    // 2. Аномалії
+    var w = windows.get(id)
+    if (w === null) { w = new ArrayList<Double>(); windows.put(id, w) }
+    var b = baselines.get(id)
+    if (b === null) { b = new ArrayList<Double>(); baselines.put(id, b) }
+
+    val Double prev = lastValue.get(id)
+    lastValue.put(id, v)
+    var result = "Калібрування"
+    if (b.size >= 30) {
+        result = "Норма"
+        // стрибок: відхилення від ковзного середнього понад 3 сигми
+        var double sum = 0.0
+        for (Double d : w) sum += d.doubleValue
+        val double mean = sum / w.size
+        var double sq = 0.0
+        for (Double d : w) sq += (d.doubleValue - mean) * (d.doubleValue - mean)
+        val double sd = Math::max(Math::sqrt(sq / w.size), 0.5)
+        // повільне зростання: середнє 6 останніх проти еталонного
+        var double bsum = 0.0
+        for (Double d : b) bsum += d.doubleValue
+        val double bmean = bsum / b.size
+        var double bsq = 0.0
+        for (Double d : b) bsq += (d.doubleValue - bmean) * (d.doubleValue - bmean)
+        val double bsd = Math::max(Math::sqrt(bsq / b.size), 0.5)
+        var double recent = v
+        for (var i = w.size - 5; i < w.size; i++) recent += w.get(i).doubleValue
+        recent = recent / 6
+
+        if (prev !== null && Math::abs(v - prev.doubleValue) > 3 * sd && Math::abs(v - mean) > 3 * sd) result = "АНОМАЛІЯ: стрибок"
+        else if (recent - bmean > 3 * bsd) result = "АНОМАЛІЯ: зростання"
+    } else {
+        b.add(v)
+    }
+
+    if (result.startsWith("АНОМАЛІЯ") && !statusItem.state.toString.startsWith("АНОМАЛІЯ")) {
+        val msg = "Камера " + id.substring(1) + ": " + result + ", " + v + " °C"
+        logWarn("cold", msg)
+        sendBroadcastNotification(msg)
+    }
+    statusItem.postUpdate(result)
+
+    // стрибок не додаємо у вікно, щоб він не спотворював статистику
+    if (result != "АНОМАЛІЯ: стрибок") {
+        w.add(v)
+        if (w.size > 30) w.remove(0)
+    }
+end
+
+rule "Hourly aggregates"
+when
+    Time cron "0/30 * * * * ?"
+then
+    gPersist.members.filter[ name.endsWith("_Temp") && name.startsWith("C") ].forEach[ item |
+        val id = item.name.split("_").get(0)
+        val since = now.minusHours(1)
+        val min = item.minimumSince(since, "rrd4j")
+        val max = item.maximumSince(since, "rrd4j")
+        val avg = item.averageSince(since, "rrd4j")
+        if (min !== null) gPersist.members.findFirst[ name == id + "_Min" ].postUpdate(min.state)
+        if (max !== null) gPersist.members.findFirst[ name == id + "_Max" ].postUpdate(max.state)
+        if (avg !== null) gPersist.members.findFirst[ name == id + "_Avg" ].postUpdate(avg)
+    ]
+end
+
+rule "Data gap"
+when
+    Time cron "0/10 * * * * ?"
+then
+    val long t = now.toInstant.toEpochMilli
+    for (id : newArrayList("C1", "C2")) {
+        val Long seen = lastSeen.get(id)
+        if (seen !== null && t - seen.longValue > 20000) {
+            val item = if (id == "C1") C1_Status else C2_Status
+            item.postUpdate("Немає даних")
+        }
+    }
+end
+
+rule "Geofence"
+when
+    Item Truck_Location received update
+then
+    if (!(Warehouse_Location.state instanceof PointType)) Warehouse_Location.postUpdate("50.4501,30.5234")
+    val home = new PointType("50.4501,30.5234")
+    val dist = (Truck_Location.state as PointType).distanceFrom(home).intValue
+    Truck_Distance.postUpdate(dist)
+    // гістерезис 300/350 м проти "брязкоту" на межі
+    if (dist < 300 && Truck_InZone.state != ON) {
+        Truck_InZone.postUpdate(ON)
+        Receiving_Cooling.sendCommand(ON)
+        sendBroadcastNotification("Рефрижератор прибуває: готуємо камеру приймання")
+    } else if (dist > 350 && Truck_InZone.state == ON) {
+        Truck_InZone.postUpdate(OFF)
+        Receiving_Cooling.sendCommand(OFF)
+    }
+end
+
+rule "Tracker lost"
+when
+    Item Truck_Link changed to "offline"
+then
+    sendBroadcastNotification("Втрачено зв’язок із трекером рефрижератора")
+end

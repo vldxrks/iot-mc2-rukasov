@@ -1,0 +1,3 @@
+.env
+openhab/conf/things/iot.things
+__pycache__/

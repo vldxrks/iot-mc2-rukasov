@@ -1,0 +1,22 @@
+Number C1_Raw "Камера 1, сире [%.2f °C]" (gPersist, gRaw) { channel="mqtt:topic:local:cold:t1" }
+Number C1_Temp "Камера 1 [%.2f °C]" (gPersist)
+Number C1_Min "Камера 1, мін. за год [%.2f °C]" (gPersist)
+Number C1_Max "Камера 1, макс. за год [%.2f °C]" (gPersist)
+Number C1_Avg "Камера 1, середнє за год [%.2f °C]" (gPersist)
+String C1_Status "Камера 1, стан [%s]"
+Number C2_Raw "Камера 2, сире [%.2f °C]" (gPersist, gRaw) { channel="mqtt:topic:local:cold:t2" }
+Number C2_Temp "Камера 2 [%.2f °C]" (gPersist)
+Number C2_Min "Камера 2, мін. за год [%.2f °C]" (gPersist)
+Number C2_Max "Камера 2, макс. за год [%.2f °C]" (gPersist)
+Number C2_Avg "Камера 2, середнє за год [%.2f °C]" (gPersist)
+String C2_Status "Камера 2, стан [%s]"
+Group gPersist
+Group gRaw
+Switch Receiving_Cooling "Охолодження приймальної камери" { channel="mqtt:topic:local:cold:cooling" }
+String Sim_Scenario "Сценарій симулятора" { channel="mqtt:topic:local:cold:scenario" }
+Location Truck_Location "Рефрижератор" { channel="mqtt:topic:local:cold:truckLocation" }
+Location Warehouse_Location "Склад"
+Number Truck_Temp "Температура в дорозі [%.1f °C]" (gPersist) { channel="mqtt:topic:local:cold:truckTemp" }
+String Truck_Link "Зв’язок із трекером [%s]" { channel="mqtt:topic:local:cold:truckStatus" }
+Number Truck_Distance "Відстань до складу [%d м]"
+Switch Truck_InZone "Рефрижератор у геозоні"

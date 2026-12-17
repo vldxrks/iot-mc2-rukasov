@@ -1,0 +1,37 @@
+sitemap cold label="Холодильний склад" {
+    Frame label="Камери" {
+        Text item=C1_Temp
+        Text item=C1_Status
+        Text item=C2_Temp
+        Text item=C2_Status
+    }
+    Frame label="Агрегати за годину" {
+        Text item=C1_Min
+        Text item=C1_Avg
+        Text item=C1_Max
+        Text item=C2_Min
+        Text item=C2_Avg
+        Text item=C2_Max
+    }
+    Frame label="Графіки" {
+        Text label="Сирі дані" icon="line" {
+            Chart item=C1_Raw period=h refresh=10000
+            Chart item=C2_Raw period=h refresh=10000
+        }
+        Text label="Агреговані (середнє)" icon="line" {
+            Chart item=C1_Avg period=h refresh=30000
+            Chart item=C2_Avg period=h refresh=30000
+        }
+    }
+    Frame label="Рефрижератор" {
+        Text item=Truck_Link
+        Text item=Truck_Temp
+        Text item=Truck_Distance
+        Text item=Truck_InZone
+        Mapview item=Truck_Location height=8
+    }
+    Frame label="Керування" {
+        Switch item=Receiving_Cooling
+        Selection item=Sim_Scenario mappings=[normal="Норма", spike="Стрибок (камера 2)", drift="Зростання (камера 1)", outlier="Некоректне значення", gap="Пропуск даних", truck_drop="Обрив трекера"]
+    }
+}

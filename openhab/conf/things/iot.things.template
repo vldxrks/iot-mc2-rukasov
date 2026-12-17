@@ -1,0 +1,12 @@
+Bridge mqtt:broker:local "Mosquitto" [ host="mosquitto", port=1883, secure=false, username="__USER__", password="__PASSWORD__" ] {
+    Thing topic cold "Cold storage" {
+        Channels:
+            Type number : t1 [ stateTopic="cold/chamber1", transformationPattern="JSONPATH:$.temperature" ]
+            Type number : t2 [ stateTopic="cold/chamber2", transformationPattern="JSONPATH:$.temperature" ]
+            Type switch : cooling [ stateTopic="cold/receiving/cooling/state", commandTopic="cold/receiving/cooling/set" ]
+            Type string : scenario [ commandTopic="cold/sim/scenario" ]
+            Type location : truckLocation [ stateTopic="cold/truck/data", transformationPattern="JSONPATH:$.location" ]
+            Type number : truckTemp [ stateTopic="cold/truck/data", transformationPattern="JSONPATH:$.temperature" ]
+            Type string : truckStatus [ stateTopic="cold/truck/status" ]
+    }
+}

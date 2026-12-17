@@ -1,0 +1,6 @@
+Strategies {
+    everyMinute : "0 * * * * ?"
+}
+Items {
+    gPersist* : strategy = everyChange, everyMinute, restoreOnStartup
+}
